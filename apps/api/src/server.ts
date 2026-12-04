@@ -4,6 +4,7 @@ import { connectedAsOwner, createDb } from "@truman3/db";
 import { parseSecretKey } from "@truman3/recruit";
 import { createStorage, storageConfigFromEnv } from "@truman3/storage";
 import { anthropicWriter } from "@truman3/writer";
+import { createReplyClassifier } from "./actions/reply-classifier.ts";
 import { startReminding } from "./admin/reminders.ts";
 import { createAi } from "./ai.ts";
 import { createApp } from "./app.ts";
@@ -92,6 +93,14 @@ const writer = env.SIMULATION && !env.SIMULATION_WRITER ? null : hostWriter;
 const live = createLive({ db: database.db, writer });
 
 const app = createApp({
+  classifyReply:
+    env.REPLY_CLASSIFIER_URL && env.REPLY_CLASSIFIER_KEY
+      ? createReplyClassifier(
+          env.REPLY_CLASSIFIER_URL,
+          env.REPLY_CLASSIFIER_KEY,
+          env.REPLY_CLASSIFIER_TIMEOUT_MS,
+        )
+      : undefined,
   live,
   // Counted in the database, so they hold however many copies of the API run (ADR 123).
   allowEntryAttempt: createRateLimiter(database.db, {

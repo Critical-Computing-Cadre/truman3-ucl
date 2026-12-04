@@ -254,6 +254,8 @@ export const feedOriginalSchema = z.object({
   title: z.string().optional(),
   body: z.string(),
   imageUrl: z.string().optional(),
+  videoUrl: z.string().optional(),
+  captionsUrl: z.string().optional(),
   linkDomain: z.string().optional(),
   space: z.object({ key: z.string(), name: z.string() }).optional(),
 });

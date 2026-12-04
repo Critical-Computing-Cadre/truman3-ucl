@@ -22,8 +22,12 @@ export function currentFlowStep(
 ): CurrentFlowStep {
   const lengthMs = settings.length.days * 24 * HOUR_MS;
   const feedPosition = settings.flow.findIndex(({ step }) => step === "feed");
+  const feed = settings.flow[feedPosition];
   const effective =
-    elapsedMs >= lengthMs && feedPosition !== -1 && position <= feedPosition
+    elapsedMs >= lengthMs &&
+    feed?.step === "feed" &&
+    feed.minRepliedPosts === undefined &&
+    position <= feedPosition
       ? feedPosition + 1
       : position;
 
@@ -31,10 +35,11 @@ export function currentFlowStep(
 }
 
 /** Whether a participant may choose to leave the feed step yet. */
-export function canLeaveFeed(step: FlowStep, elapsedMs: number): boolean {
+export function canLeaveFeed(step: FlowStep, elapsedMs: number, repliedPosts = 0): boolean {
+  if (step.step !== "feed") return false;
+  if (step.minRepliedPosts === undefined && step.finishAfterMinutes === undefined) return false;
   return (
-    step.step === "feed" &&
-    step.finishAfterMinutes !== undefined &&
-    elapsedMs >= step.finishAfterMinutes * 60_000
+    elapsedMs >= (step.finishAfterMinutes ?? 0) * 60_000 &&
+    repliedPosts >= (step.minRepliedPosts ?? 0)
   );
 }

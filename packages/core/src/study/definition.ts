@@ -257,6 +257,8 @@ const flowStepSchema = z.discriminatedUnion("step", [
     step: z.literal("feed"),
     /** When a participant may choose to move on. Leave out to keep them here until the study ends. */
     finishAfterMinutes: z.number().nonnegative().optional(),
+    /** Require published replies in this many different study threads. */
+    minRepliedPosts: z.number().int().positive().optional(),
   }),
   z.strictObject({ step: z.literal("exit"), redirect: z.url().optional() }),
 ]);
@@ -333,6 +335,19 @@ export const studySettingsSchema = z.strictObject({
     assignment: assignmentSchema,
     arms: z.array(armSchema).min(1),
   }),
+  replyNudges: z
+    .strictObject({
+      messages: z.record(keySchema, z.string().trim().min(1).nullable()),
+      classifyBaseline: z.boolean(),
+      surveyUrls: z
+        .strictObject({
+          shown: z.url({ protocol: /^https?$/ }),
+          baseline: z.url({ protocol: /^https?$/ }),
+          noTrigger: z.url({ protocol: /^https?$/ }),
+        })
+        .optional(),
+    })
+    .optional(),
   platform: z
     .strictObject({
       style: platformStyleSchema,

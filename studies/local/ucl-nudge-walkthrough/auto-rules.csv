@@ -1,0 +1,2 @@
+id,on,match,action,actor,after,message
+walkthrough-confirm,comment,pilotcheck,confirm,moderation,0:00,This is a test prompt. Would you like to revise this reply?

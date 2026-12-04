@@ -129,11 +129,13 @@ export function PostCard({ post, surface = "feed" }: { post: FeedPost; surface?:
   });
 
   const [asked, setAsked] = useState<NonNullable<Written["confirm"]> | null>(null);
+  const [revisedFromRule, setRevisedFromRule] = useState<string>();
   const comment = useMutation({
     mutationFn: ({ body, confirmedRule }: { body: string; confirmedRule?: string }) =>
       send<Written>(`/content/${replyTo?.id ?? post.id}/comments`, {
         body,
         ...(confirmedRule ? { confirmedRule } : {}),
+        ...(revisedFromRule ? { revisedFromRule } : {}),
       }),
     onSuccess: (written) => {
       if (written.confirm) {
@@ -141,6 +143,7 @@ export function PostCard({ post, surface = "feed" }: { post: FeedPost; surface?:
         return;
       }
       setAsked(null);
+      setRevisedFromRule(undefined);
       setDraft("");
       setReplying(false);
       setReplyTo(null);
@@ -311,7 +314,14 @@ export function PostCard({ post, surface = "feed" }: { post: FeedPost; surface?:
                       asked={asked}
                       sending={comment.isPending}
                       onPost={() => comment.mutate({ body: draft, confirmedRule: asked.rule })}
-                      onBack={() => setAsked(null)}
+                      onBack={() => {
+                        setRevisedFromRule(
+                          asked.rule.startsWith("reply-nudge:") ? asked.rule : undefined,
+                        );
+                        setAsked(null);
+                        // Back to the reply, so they can edit it straight away.
+                        requestAnimationFrame(() => inputRef.current?.focus());
+                      }}
                     />
                   )}
                   <CommentBox
@@ -324,6 +334,16 @@ export function PostCard({ post, surface = "feed" }: { post: FeedPost; surface?:
                     sending={comment.isPending}
                     inputRef={inputRef}
                   />
+                  {comment.isPending && flow.data?.replyProgress && (
+                    <p role="status" className="text-sm text-stone-500">
+                      Sending your reply…
+                    </p>
+                  )}
+                  {comment.error && (
+                    <p role="alert" className="text-sm">
+                      {comment.error.message}
+                    </p>
+                  )}
                 </div>
               )
             )

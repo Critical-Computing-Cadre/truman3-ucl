@@ -28,7 +28,7 @@ flow:
   - { step: exit, redirect: "https://survey.example.com/s?id={participantId}" }
 `;
 
-async function importStudy(flow = FULL_FLOW) {
+async function importStudy(flow = FULL_FLOW, posts = "p1,hello,ann,0:00\n") {
   counter += 1;
   const slug = `flow-${counter}`;
   const dir = mkdtempSync(path.join(tmpdir(), "truman-flow-"));
@@ -51,7 +51,7 @@ ${flow}
     "pages/consent.md": "# Consent text",
     "pages/rules.md": "# The rules",
     "actors.csv": "username,name\nann,Ann\n",
-    "posts.csv": "id,body,actor,time\np1,hello,ann,0:00\n",
+    "posts.csv": `id,body,actor,time\n${posts}`,
   };
   for (const [name, text] of Object.entries(files)) {
     mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
@@ -141,6 +141,17 @@ beforeAll(async () => {
     mediaPublicUrl: "http://media.test",
     getClientIp: () => undefined,
     secureCookies: true,
+    classifyReply: async ({ text }: { text: string }) => {
+      if (text === "service error") throw new Error("unavailable");
+      const score = text.includes("flag this draft") ? 0.9 : 0.1;
+      return {
+        label: score >= 0.5 ? ("sexist" as const) : ("not_sexist" as const),
+        score,
+        threshold: 0.5,
+        model: "test-classifier",
+        modelVersion: "test-revision",
+      };
+    },
   });
 });
 
@@ -205,6 +216,44 @@ describe("moving through the study", () => {
 });
 
 describe("leaving the feed", () => {
+  it("requires published replies on six different posts before moving on", async () => {
+    const slug = await importStudy(
+      "platform: { style: text, template: shortPosts }\nflow:\n  - { step: feed, minRepliedPosts: 6 }\n  - { step: exit }",
+      Array.from({ length: 6 }, (_, i) => `p${i},Post ${i},ann,0:00\n`).join(""),
+    );
+    const person = await enter(slug);
+    const request = (url: string, body?: object) =>
+      app.request(url, {
+        method: body ? "POST" : "GET",
+        headers: { "content-type": "application/json", cookie: person.cookie },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+    const { posts } = (await (await request("/feed")).json()) as FeedResponse;
+    expect(posts).toHaveLength(6);
+    const reply = async (id: string) => {
+      const result = await request(`/content/${id}/comments`, { ...meta(), body: "My reply" });
+      expect(result.status).toBe(200);
+      return ((await result.json()) as { id: string }).id;
+    };
+
+    const firstReply = await reply(posts[0]!.id);
+    await reply(firstReply);
+    for (const post of posts.slice(1, 5)) await reply(post.id);
+    expect(await flowOf(person)).toMatchObject({
+      canFinish: false,
+      replyProgress: { repliedPosts: 5, requiredPosts: 6 },
+    });
+    expect((await advance(person, 0)).status).toBe(409);
+
+    await reply(posts[5]!.id);
+    expect(await flowOf(person)).toMatchObject({
+      canFinish: true,
+      replyProgress: { repliedPosts: 6, requiredPosts: 6 },
+    });
+    expect((await advance(person, 0)).status).toBe(200);
+    expect(await flowOf(person)).toMatchObject({ step: "exit" });
+  });
+
   it("isn't allowed until the time the study sets", async () => {
     const person = await enter(await importStudy());
     await goToFeed(person);
@@ -240,6 +289,120 @@ flow:
 
     expect(await flowOf(person)).toMatchObject({ step: "exit", position: 4 });
     expect(await statusOf(person)).toBe("active");
+  });
+});
+
+describe("classified study replies", () => {
+  const written = async (response: Response) =>
+    (await response.json()) as {
+      id?: string;
+      confirm: { rule: string; message: string };
+    };
+  async function startNudgeStudy(message: string | null, withConsent = false) {
+    const slug = await importStudy(`
+platform: { style: text, template: shortPosts }
+replyNudges:
+  messages: { a: ${JSON.stringify(message)} }
+  classifyBaseline: true
+  surveyUrls:
+    shown: "https://survey.example.com/shown?id={participantId}"
+    baseline: "https://survey.example.com/baseline?id={participantId}"
+    noTrigger: "https://survey.example.com/no-trigger?id={participantId}"
+flow:
+  ${withConsent ? "- { step: consent, page: pages/consent.md }" : ""}
+  - { step: feed, minRepliedPosts: 1 }
+  - { step: exit }
+`);
+    const person = await enter(slug);
+    const request = (url: string, body?: object) =>
+      app.request(url, {
+        method: body ? "POST" : "GET",
+        headers: { "content-type": "application/json", cookie: person.cookie },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+    const { posts } = (await (await request("/feed")).json()) as FeedResponse;
+    const reply = (body: string, confirmedRule?: string, revisedFromRule?: string) =>
+      request(`/content/${posts[0]!.id}/comments`, {
+        ...meta(),
+        body,
+        confirmedRule,
+        revisedFromRule,
+      });
+    return { person, request, reply };
+  }
+
+  it("only checks replies during the simulation step", async () => {
+    const { person, reply } = await startNudgeStudy("Think about the reader.", true);
+    expect((await reply("A test draft")).status).toBe(403);
+    expect((await eventsOf(person)).some((event) => event.type === "nudge.reply_checked")).toBe(
+      false,
+    );
+    await advance(person, 0);
+    expect((await written(await reply("A test draft"))).id).toBeTruthy();
+  });
+
+  it("keeps the draft unpublished, records display and edit, and sends the shown survey", async () => {
+    const { person, request, reply } = await startNudgeStudy("Think about the reader.");
+    const result = await reply("flag this draft");
+    const { confirm } = await written(result);
+    expect(confirm.message).toBe("Think about the reader.");
+    expect((await flowOf(person)).canFinish).toBe(false);
+    expect(
+      (await request("/moderation/confirm-shown", { ...meta(), rule: confirm.rule })).status,
+    ).toBe(200);
+    expect(
+      (await request("/moderation/confirm-answered", { ...meta(), rule: confirm.rule })).status,
+    ).toBe(200);
+    const { id } = await written(await reply("An edited reply", undefined, confirm.rule));
+    expect(id).toBeTruthy();
+    const events = await eventsOf(person);
+    expect(events.find((event) => event.type === "nudge.reply_checked")?.payload).toMatchObject({
+      text: "flag this draft",
+      score: 0.9,
+      modelVersion: "test-revision",
+    });
+    expect(events.find((event) => event.type === "content.created")?.payload).toMatchObject({
+      revisedFromDraftId: confirm.rule.slice("reply-nudge:".length),
+    });
+    await advance(person, 0);
+    expect(await (await advance(person, 1)).json()).toMatchObject({
+      redirectUrl: `https://survey.example.com/shown?id=${person.participantId}`,
+    });
+  });
+
+  it("records one published reply for a confirmed draft", async () => {
+    const { person, reply } = await startNudgeStudy("Think about the reader.");
+    const { confirm } = await written(await reply("flag this draft"));
+    const posted = await written(await reply("flag this draft", confirm.rule));
+    const repeated = await written(await reply("flag this draft", confirm.rule));
+    expect(posted.id).toBeTruthy();
+    expect(repeated).toEqual(posted);
+    expect(
+      (await eventsOf(person)).filter((event) => event.type === "content.created"),
+    ).toHaveLength(1);
+  });
+
+  it("publishes without a prompt in the baseline condition and uses its survey path", async () => {
+    const { person, reply } = await startNudgeStudy(null);
+    const posted = await written(await reply("flag this draft"));
+    expect(posted.id).toBeTruthy();
+    expect(posted.confirm).toBeUndefined();
+    await advance(person, 0);
+    expect(await (await advance(person, 1)).json()).toMatchObject({
+      redirectUrl: `https://survey.example.com/baseline?id=${person.participantId}`,
+    });
+  });
+
+  it("keeps the reply unpublished during an outage and takes the no-trigger path after recovery", async () => {
+    const { person, reply } = await startNudgeStudy("Think about the reader.");
+    expect((await reply("service error")).status).toBe(503);
+    expect((await flowOf(person)).canFinish).toBe(false);
+    const posted = await written(await reply("A normal reply"));
+    expect(posted.id).toBeTruthy();
+    await advance(person, 0);
+    expect(await (await advance(person, 1)).json()).toMatchObject({
+      redirectUrl: `https://survey.example.com/no-trigger?id=${person.participantId}`,
+    });
   });
 });
 

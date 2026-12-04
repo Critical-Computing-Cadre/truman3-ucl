@@ -1979,6 +1979,10 @@ const EVENT_NOTES: Record<string, string> = {
     "A researcher took down what they wrote in a shared world, while the study ran, as the study's moderator. `reason` is what the moderator gave. The removal itself is in notices like any other.",
   "moderation.confirm_answered":
     "What they did when a rule asked if they were sure: posted anyway, or went back. Someone who closes the page does neither.",
+  "nudge.reply_checked":
+    "A submitted reply draft and the classifier result. The draft ID links it to prompt display and publication events. The draft may contain sensitive text.",
+  "nudge.shown":
+    "The reply prompt reached the participant's screen. The draft ID links it to the classifier result.",
   "moderation.appealed":
     "They appealed a moderator's removal or label of what they wrote. `text` is their appeal, in their words. Treat it as sensitive. `of` says whether it was a removal or a label, and is missing from appeals recorded before labels, which were all of removals.",
   "reaction.scheduled":

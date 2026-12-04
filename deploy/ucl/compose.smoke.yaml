@@ -1,0 +1,23 @@
+# For the local synthetic-data check only.
+services:
+  postgres:
+    extends:
+      file: compose.container-check.yaml
+      service: postgres
+
+  storage:
+    extends:
+      file: compose.container-check.yaml
+      service: storage
+    ports:
+      - "127.0.0.1:18333:8333"
+
+  migrate:
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    depends_on:
+      storage:
+        condition: service_healthy

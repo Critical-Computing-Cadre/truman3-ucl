@@ -4,6 +4,7 @@ import {
   type Attachment,
   checkNewPost,
   conversationsResponseSchema,
+  currentFlowStep,
   type FeatureKey,
   featureOn,
   feedPostSchema,
@@ -49,6 +50,7 @@ import {
   participantFromRequest,
   realClock,
 } from "../participants/session.ts";
+import { flowElapsedMs } from "../participants/world-gate.ts";
 import { civicProfile } from "./civic.ts";
 import { discardUploadedImages, MAX_IMAGE_BYTES, storeUploadedImage } from "./images.ts";
 import { conversationWith, listConversations, personOf } from "./messages.ts";
@@ -67,6 +69,13 @@ import {
   scheduleReactions,
   scheduleReportAnswer,
 } from "./notifications.ts";
+import {
+  checkReply,
+  isNudgeRule,
+  nudgeRule,
+  readNudgeDraft,
+  recordNudgeShown,
+} from "./reply-nudges.ts";
 import { actionMetaSchema, participantEvent } from "./request.ts";
 import { findLiveStory, highlightsOf, listStories, storyViewers } from "./stories.ts";
 
@@ -260,6 +269,18 @@ const confirmAnsweredRoute = createRoute({
   },
 });
 
+const confirmShownRoute = createRoute({
+  method: "post",
+  path: "/moderation/confirm-shown",
+  summary: "Record that a reply prompt was displayed",
+  request: jsonBody(actionMetaSchema.extend({ rule: z.string() })),
+  responses: {
+    200: okResponse("Recorded"),
+    401: notSignedIn,
+    404: errorResponse("No reply prompt found"),
+  },
+});
+
 const labelShownRoute = createRoute({
   method: "post",
   path: "/content/{id}/label-shown",
@@ -405,6 +426,7 @@ const commentRoute = createRoute({
         body: z.string().trim().min(1).max(5000),
         /** They've answered a rule's "are you sure?" and want to go ahead. */
         confirmedRule: z.string().optional(),
+        revisedFromRule: z.string().optional(),
       }),
     ),
   },
@@ -418,6 +440,8 @@ const commentRoute = createRoute({
     401: notSignedIn,
     403: errorResponse("That feature is off in this condition"),
     404: errorResponse("Nothing this participant can see or reply to"),
+    409: errorResponse("The confirmation is for a different draft"),
+    503: errorResponse("The reply classifier is temporarily unavailable"),
   },
 });
 
@@ -1149,6 +1173,7 @@ export function createActionRoutes({
   labKeys,
   mediaPublicUrl,
   writer,
+  classifyReply,
   clock = realClock,
 }: ParticipantRouteDependencies) {
   const app = new OpenAPIHono();
@@ -1746,6 +1771,15 @@ export function createActionRoutes({
       return c.json(featureOff, 403);
     }
     const now = clock();
+    const nudgeSettings = context.settings.replyNudges;
+    const flowStep = currentFlowStep(
+      context.settings,
+      context.flowPosition,
+      flowElapsedMs(context, now),
+    );
+    if (nudgeSettings && flowStep.step?.step !== "feed") {
+      return c.json({ error: "You can submit replies during the simulation." }, 403);
+    }
     const { id: targetId } = c.req.valid("param");
     const body = c.req.valid("json");
 
@@ -1797,7 +1831,70 @@ export function createActionRoutes({
     if (limit && body.body.length > limit) {
       return c.json({ error: `That's longer than the ${limit} characters allowed.` }, 400);
     }
-    const rules = await findAutoRules(db, context, "comment", body.body);
+    let publishId = body.clientEventId;
+    let draftId: string | undefined;
+    let revisedFromDraftId: string | undefined;
+    let confirmedDraft: Awaited<ReturnType<typeof readNudgeDraft>> = null;
+    if (nudgeSettings) {
+      if (body.confirmedRule) {
+        confirmedDraft = await readNudgeDraft(db, context, body.confirmedRule);
+        if (
+          !confirmedDraft?.prompted ||
+          confirmedDraft.text !== body.body ||
+          confirmedDraft.target !== targetId
+        ) {
+          return c.json(
+            { error: "This prompt is for a different reply. Please submit your reply again." },
+            409,
+          );
+        }
+        draftId = confirmedDraft.draftId;
+        publishId = draftId;
+        const previous = await findRepeat(db, context.worldId, publishId);
+        if (previous?.contentId) return c.json({ id: previous.contentId }, 200);
+      } else {
+        let checked: Awaited<ReturnType<typeof checkReply>>;
+        try {
+          checked = await checkReply(
+            db,
+            context,
+            classifyReply,
+            {
+              id: body.clientEventId,
+              target: targetId,
+              stimulusId: topPost.sourceRef ?? topPost.id,
+              text: body.body,
+            },
+            now,
+          );
+        } catch {
+          return c.json(
+            { error: "We couldn't check your reply. Your text is still here. Please try again." },
+            503,
+          );
+        }
+        if (!checked || checked.text !== body.body || checked.target !== targetId) {
+          return c.json(
+            { error: "This draft was already used for a different reply. Please try again." },
+            409,
+          );
+        }
+        draftId = checked.draftId;
+        if (checked.prompted) {
+          const message = nudgeSettings.messages[context.conditionKey];
+          if (message)
+            return c.json({ confirm: { rule: nudgeRule(draftId), message, by: "" } }, 200);
+        }
+      }
+      if (body.revisedFromRule) {
+        const previous = await readNudgeDraft(db, context, body.revisedFromRule);
+        if (previous?.prompted && previous.target === targetId && previous.text !== body.body) {
+          revisedFromDraftId = previous.draftId;
+        }
+      }
+    }
+
+    const rules = nudgeSettings ? {} : await findAutoRules(db, context, "comment", body.body);
     if (rules.confirm && rules.confirm.ref !== body.confirmedRule) {
       await recordRuleAsked(db, context, rules.confirm, body.body, now);
       return c.json({ confirm: await askedBy(rules.confirm) }, 200);
@@ -1822,9 +1919,13 @@ export function createActionRoutes({
         const contentId = created?.id as string;
 
         const recorded = await recordEvent(tx, {
-          ...participantEvent(context, body.occurredAt, body.clientEventId),
+          ...participantEvent(context, body.occurredAt, publishId),
           type: "content.created",
-          payload: { kind: "comment" },
+          payload: {
+            kind: "comment",
+            ...(draftId ? { draftId } : {}),
+            ...(revisedFromDraftId ? { revisedFromDraftId } : {}),
+          },
           targetContentId: contentId,
         });
         if (!recorded) {
@@ -1851,11 +1952,12 @@ export function createActionRoutes({
             startAt: afterRule.startAt,
           });
         }
-        if (rules.confirm && rules.confirm.ref === body.confirmedRule) {
+        if (confirmedDraft) await recordNudgeShown(tx, context, confirmedDraft, now);
+        if (confirmedDraft || (rules.confirm && rules.confirm.ref === body.confirmedRule)) {
           await recordEvent(tx, {
             ...participantEvent(context, body.occurredAt, randomUUID()),
             type: "moderation.confirm_answered",
-            payload: { rule: rules.confirm.ref, choice: "posted" },
+            payload: { rule: body.confirmedRule ?? "", choice: "posted" },
             targetContentId: contentId,
           });
         }
@@ -1867,7 +1969,7 @@ export function createActionRoutes({
       return c.json({ id }, 200);
     } catch (error) {
       if (error instanceof RepeatedAction) {
-        const earlier = await findRepeat(db, context.worldId, body.clientEventId);
+        const earlier = await findRepeat(db, context.worldId, publishId);
         return c.json({ id: earlier?.contentId as string }, 200);
       }
       throw error;
@@ -2780,15 +2882,29 @@ export function createActionRoutes({
     return c.json({ ok: true as const }, 200);
   });
 
+  app.openapi(confirmShownRoute, async (c) => {
+    const now = clock();
+    const context = await participantFromRequest(c, db, now);
+    if (!context) return c.json(pleaseSignIn, 401);
+    const draft = await readNudgeDraft(db, context, c.req.valid("json").rule);
+    if (!draft?.prompted) return c.json(notAvailable, 404);
+    await recordNudgeShown(db, context, draft, now);
+    return c.json({ ok: true as const }, 200);
+  });
+
   app.openapi(confirmAnsweredRoute, async (c) => {
     const context = await participantFromRequest(c, db, clock());
     if (!context) {
       return c.json(pleaseSignIn, 401);
     }
-    if (isOff(context, "autoRules")) {
+    const body = c.req.valid("json");
+    if (isNudgeRule(body.rule)) {
+      const draft = await readNudgeDraft(db, context, body.rule);
+      if (!draft?.prompted) return c.json(featureOff, 403);
+      await recordNudgeShown(db, context, draft, clock());
+    } else if (isOff(context, "autoRules")) {
       return c.json(featureOff, 403);
     }
-    const body = c.req.valid("json");
     await recordEvent(db, {
       ...participantEvent(context, body.occurredAt, body.clientEventId),
       type: "moderation.confirm_answered",

@@ -73,6 +73,7 @@ export interface FlowState {
   position: number;
   pageText: string | null;
   canFinish: boolean;
+  replyProgress?: { repliedPosts: number; requiredPosts: number };
   platformStyle: "photo" | "text" | "mixed";
   commentBox: "open" | "onReply";
   theme: "light" | "dark" | "device";

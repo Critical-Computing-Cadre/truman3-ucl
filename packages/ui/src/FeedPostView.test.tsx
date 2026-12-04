@@ -1028,6 +1028,14 @@ describe("short posts", () => {
     expect(onQuote).toHaveBeenCalled();
   });
 
+  it("shows a playable video on the quoted Short Posts card", () => {
+    const original = { id: "o1", authorName: "Bob", body: "Quoted clip", videoUrl: "/clip.mp4" };
+    draw("short-posts", { ...POST, comments: [], quote: { original } });
+    const video = screen.getByTestId("quoted-post").querySelector("video");
+    expect(video?.getAttribute("src")).toBe("/clip.mp4");
+    expect(video?.controls).toBe(true);
+  });
+
   it("has no buttons with the features off, and none on something removed", () => {
     draw("short-posts", { ...POST, comments: [] }, { ...features, reposts: false, quotes: false });
     expect(screen.queryByRole("button", { name: /Repost/ })).toBeNull();

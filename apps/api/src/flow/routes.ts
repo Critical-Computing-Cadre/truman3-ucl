@@ -17,7 +17,7 @@ import {
 import { type Database, recordEvent, schema, type Transaction } from "@truman3/db";
 import { feedSettingsFor } from "@truman3/feed";
 import { deleteParticipant } from "@truman3/study-import";
-import { and, count, eq } from "drizzle-orm";
+import { and, count, eq, sql } from "drizzle-orm";
 import { deleteCookie } from "hono/cookie";
 import { actionMetaSchema } from "../actions/request.ts";
 import { findVisibleContent } from "../actions/routes.ts";
@@ -45,6 +45,7 @@ const flowStateSchema = z.object({
   pageText: z.string().nullable(),
   /** On the feed step, whether they can choose to finish now. */
   canFinish: z.boolean(),
+  replyProgress: z.object({ repliedPosts: z.number(), requiredPosts: z.number() }).optional(),
   /**
    * In a shared world that hasn't started (ADR 67): how many have joined, how many it's for, and
    * when it starts at the latest. Absent once it's started, or in a world of one.
@@ -326,6 +327,45 @@ async function finishStudy(
   await tx.delete(schema.sessions).where(eq(schema.sessions.participantId, context.participantId));
 }
 
+/** Count the original study thread once, including replies to a reply or a quote. */
+async function countRepliedPosts(db: Database, context: PersonContext) {
+  const [result] = await db.execute<{ total: number }>(sql`
+    with recursive ancestors as (
+      select id, parent_id, quote_of, kind, source_ref
+      from content
+      where world_id = ${context.worldId} and author_actor_id = ${context.actorId}
+        and study_version_id = ${context.studyVersionId} and kind = 'comment'
+      union
+      select original.id, original.parent_id, original.quote_of, original.kind, original.source_ref
+      from ancestors
+      join content original on original.id = coalesce(ancestors.parent_id, ancestors.quote_of)
+      where original.study_version_id = ${context.studyVersionId}
+        and (original.world_id is null or original.world_id = ${context.worldId})
+    )
+    select count(*)::int as total from ancestors
+    where kind = 'post' and parent_id is null and quote_of is null and source_ref is not null
+  `);
+  return result?.total ?? 0;
+}
+
+async function nudgeSurveyUrl(db: Transaction, context: PersonContext) {
+  const nudge = context.settings.replyNudges;
+  if (!nudge?.surveyUrls) return undefined;
+  if (nudge.messages[context.conditionKey] === null) return nudge.surveyUrls.baseline;
+  const [shown] = await db
+    .select({ id: schema.events.id })
+    .from(schema.events)
+    .where(
+      and(
+        eq(schema.events.participantId, context.participantId),
+        eq(schema.events.studyVersionId, context.studyVersionId),
+        eq(schema.events.type, "nudge.shown"),
+      ),
+    )
+    .limit(1);
+  return shown ? nudge.surveyUrls.shown : nudge.surveyUrls.noTrigger;
+}
+
 async function advance(
   db: Database,
   context: PersonContext,
@@ -344,8 +384,17 @@ async function advance(
   }
 
   // A feed step they've reached the end of gets skipped by currentFlowStep, so this is only early.
-  if (step?.step === "feed" && !canLeaveFeed(step, elapsedMs)) {
-    return { outcome: "conflict", message: "It's not time to finish yet." };
+  if (step?.step === "feed") {
+    const repliedPosts = step.minRepliedPosts ? await countRepliedPosts(db, context) : 0;
+    if (step.minRepliedPosts && repliedPosts < step.minRepliedPosts) {
+      return {
+        outcome: "conflict",
+        message: `Reply to at least ${step.minRepliedPosts} different posts before finishing.`,
+      };
+    }
+    if (!canLeaveFeed(step, elapsedMs, repliedPosts)) {
+      return { outcome: "conflict", message: "It's not time to finish yet." };
+    }
   }
 
   const isLast = position >= settings.flow.length - 1;
@@ -353,7 +402,8 @@ async function advance(
   return db.transaction(async (tx) => {
     if (isLast || step === null) {
       await finishStudy(tx, context, body);
-      const template = step?.step === "exit" ? step.redirect : undefined;
+      const template =
+        step?.step === "exit" ? ((await nudgeSurveyUrl(tx, context)) ?? step.redirect) : undefined;
       return {
         outcome: "moved" as const,
         finished: true,
@@ -420,6 +470,13 @@ export function createFlowRoutes({
 
     const elapsedMs = flowElapsedMs(context, clock());
     const { step, position } = currentFlowStep(context.settings, context.flowPosition, elapsedMs);
+    const replyProgress =
+      step?.step === "feed" && step.minRepliedPosts
+        ? {
+            repliedPosts: await countRepliedPosts(db, context),
+            requiredPosts: step.minRepliedPosts,
+          }
+        : undefined;
     const { site } = context.settings;
     // A shared world waiting for people doesn't start anyone's study time until it does.
     const waiting =
@@ -443,7 +500,8 @@ export function createFlowRoutes({
         step: step?.step ?? ("done" as const),
         position,
         pageText: step && "page" in step ? (pages[step.page] ?? "") : null,
-        canFinish: step ? canLeaveFeed(step, elapsedMs) : false,
+        canFinish: step ? canLeaveFeed(step, elapsedMs, replyProgress?.repliedPosts) : false,
+        ...(replyProgress ? { replyProgress } : {}),
         ...(waiting ? { waiting } : {}),
         ...(worldStop(context, clock()) === "paused" ? { paused: true } : {}),
         shared: context.worldMode === "shared",

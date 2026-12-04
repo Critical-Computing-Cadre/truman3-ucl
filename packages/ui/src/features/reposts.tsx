@@ -114,6 +114,23 @@ export function QuotedPost({
       className="mx-3 mt-2 rounded-lg border border-stone-200 px-3 py-2 text-sm"
     >
       {renderPostLink ? renderPostLink(original.id, "block", inside) : inside}
+      {original.videoUrl && (
+        // A study may provide captions with the video.
+        // biome-ignore lint/a11y/useMediaCaption: captions are shown when the study provides them.
+        <video
+          src={original.videoUrl}
+          poster={original.imageUrl}
+          aria-label="Video in the quoted post"
+          className="mt-2 max-h-72 w-full rounded bg-black"
+          controls
+          playsInline
+          preload="metadata"
+        >
+          {original.captionsUrl && (
+            <track kind="captions" src={original.captionsUrl} srcLang="en" label="English" />
+          )}
+        </video>
+      )}
     </section>
   );
 }
@@ -128,7 +145,7 @@ function QuoteInside({ original }: { original: FeedOriginal }) {
           {original.body}
         </p>
       )}
-      {original.imageUrl && (
+      {original.imageUrl && !original.videoUrl && (
         <img
           src={original.imageUrl}
           alt=""

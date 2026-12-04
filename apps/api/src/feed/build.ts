@@ -1009,12 +1009,15 @@ export async function shapeFeedPosts({
     const profile = (authorById.get(original.authorActorId) as FeedActor).profile as ActorProfile;
     const space = original.spaceId ? spaces.get(original.spaceId) : undefined;
     const picture = thumbnailKeyOf(original.attachments[0]);
+    const video = original.attachments.find((attachment) => attachment.type === "video");
     return {
       id: original.id,
       authorName: profile.name ?? (authorById.get(original.authorActorId) as FeedActor).username,
       body: original.body,
       ...(original.title && features.titles ? { title: original.title } : {}),
       ...(picture ? { imageUrl: mediaUrl(picture, mediaPublicUrl) } : {}),
+      ...(video ? { videoUrl: mediaUrl(video.key, mediaPublicUrl) } : {}),
+      ...(video?.captions ? { captionsUrl: captionsUrl(video.captions, mediaPublicUrl) } : {}),
       ...(original.linkUrl && features.links ? { linkDomain: linkDomain(original.linkUrl) } : {}),
       ...(space ? { space: { key: space.key, name: space.name } } : {}),
     };

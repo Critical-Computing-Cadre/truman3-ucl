@@ -22,6 +22,9 @@ const envSchema = z.object({
   PROLIFIC_API_URL: z.url().optional(),
   /** Lets Christof's actors write live with Claude. Without it, beats use their fallback lines. */
   ANTHROPIC_API_KEY: z.string().optional(),
+  REPLY_CLASSIFIER_URL: z.url().optional(),
+  REPLY_CLASSIFIER_KEY: z.string().min(16).optional(),
+  REPLY_CLASSIFIER_TIMEOUT_MS: z.coerce.number().int().min(100).default(5000),
   /** The participant app's public address, used in study links and the link Prolific sends people to. */
   PARTICIPANT_APP_URL: z.url().optional(),
   /**
@@ -78,6 +81,9 @@ const envSchema = z.object({
 /** Reads the server's settings. Throws rather than start with a setting that can't work. */
 export function parseServerEnv(env: NodeJS.ProcessEnv) {
   const parsed = envSchema.parse(env);
+  if (Boolean(parsed.REPLY_CLASSIFIER_URL) !== Boolean(parsed.REPLY_CLASSIFIER_KEY)) {
+    throw new Error("Set both REPLY_CLASSIFIER_URL and REPLY_CLASSIFIER_KEY.");
+  }
   if (env.NODE_ENV === "production" && !parsed.PARTICIPANT_APP_URL) {
     // The local default would put a localhost link in front of researchers and participants.
     throw new Error("PARTICIPANT_APP_URL isn't set. See docs/guides/deploying.md.");

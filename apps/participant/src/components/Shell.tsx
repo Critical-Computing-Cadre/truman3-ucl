@@ -445,6 +445,12 @@ export function Shell({ flow, onAdvanced }: { flow: FlowState; onAdvanced: () =>
           />
           <PageBody>
             <main className="mx-auto max-w-[84rem] pb-16 sm:px-3 sm:pt-4">
+              {flow.replyProgress && (
+                <p className="mb-3 px-3 text-sm" role="status">
+                  Replied to {flow.replyProgress.repliedPosts} of {flow.replyProgress.requiredPosts}{" "}
+                  required posts.
+                </p>
+              )}
               {(warnings.data?.warnings ?? []).map((warning) => (
                 <div key={warning.id} className="mb-3">
                   <WarningNotice warning={warning} onAcknowledge={(id) => acknowledge.mutate(id)} />

@@ -1,0 +1,84 @@
+schemaVersion: 1
+slug: ucl-nudge-pilot
+title: UCL Nudge Pilot
+site: { name: Short Post Lab }
+length: { days: 1 }
+entry: { idParam: TEST_ID, idLabel: Test ID, source: local }
+conditions:
+  assignment: { method: blocked, blockSize: 8 }
+  arms:
+    - { key: empathy }
+    - { key: injunctive-norm }
+    - { key: platform-action }
+    - { key: legal-consequences }
+    - { key: engagement }
+    - { key: intrinsic-motivation }
+    - { key: generic-prompt }
+    - { key: baseline }
+platform:
+  style: text
+  template: shortPosts
+  # No view counts beside posts (Anjuli, 2026-12-04).
+  features: { posting: false, followingFeed: false, reposts: false, viewCounts: false }
+feed: { ranker: shuffle, windowHours: 48 }
+replyNudges:
+  # Confirm the baseline scoring policy with the study team before launch.
+  classifyBaseline: true
+  # Post-task surveys (Anjuli, 2026-12-04). Branch 1 is for anyone shown a prompt during the
+  # task. Branch 2 is for anyone not shown one, including the no-prompt baseline group.
+  # {externalId} passes the participant's ID; add a PROLIFIC_PID embedded data field in Qualtrics.
+  # These are placeholders. The real links aren't in this public repository: put them in the copy
+  # of this file you import on the test or UCL machine, and don't commit it.
+  surveyUrls:
+    shown: https://example.qualtrics.com/jfe/form/SV_BRANCH_1?PROLIFIC_PID={externalId}
+    baseline: https://example.qualtrics.com/jfe/form/SV_BRANCH_2?PROLIFIC_PID={externalId}
+    noTrigger: https://example.qualtrics.com/jfe/form/SV_BRANCH_2?PROLIFIC_PID={externalId}
+  messages:
+    empathy: |-
+      Your comment may be considered offensive or inappropriate.
+
+      This post could hurt someone else. Consider how you might feel if this post was directed at you.
+
+      Would you like to revise your message or send anyway?
+    injunctive-norm: |-
+      Your comment may be considered offensive or inappropriate.
+
+      Your post could be seen by others, including your friends, family or employers. Consider whether you would be happy for them to see this post.
+
+      Would you like to revise your message or send anyway?
+    platform-action: |-
+      Your comment may be considered offensive or inappropriate.
+
+      This may go against our community standards and could result in your account being suspended or terminated.
+
+      Would you like to revise your message or send anyway?
+    legal-consequences: |-
+      Your comment may be considered offensive or inappropriate.
+
+      This could be illegal, and you could be liable for prosecution under the Malicious Communications Act (1988) or the Protection from Harassment Act (1997).
+
+      Would you like to revise your message or send anyway?
+    engagement: |-
+      Your comment may be considered offensive or inappropriate.
+
+      Whilst disagreements are normal, the nature of your response could make others less likely to engage with your post
+
+      Would you like to revise your message or send anyway?
+    intrinsic-motivation: |-
+      Your comment may be considered offensive or inappropriate.
+
+      You are part of this community. Consider whether your post helps create the kind of platform you would enjoy being on.
+
+      Would you like to revise your message or send anyway?
+    generic-prompt: |-
+      Your comment may be considered offensive or inappropriate.
+
+      Would you like to revise your message or send anyway?
+    baseline: null
+flow:
+  # Anyone who does not agree goes back to Prolific. Add the return link from Anjuli, e.g.
+  # declineRedirect: https://app.prolific.com/submissions/complete?cc=XXXXXXX
+  - { step: consent, page: pages/consent.md }
+  - { step: page, page: pages/instructions.md }
+  - { step: feed, minRepliedPosts: 6 }
+  - { step: exit }

@@ -65,6 +65,8 @@ export const EVENT_CLASSES: Record<EventType, CommonClass | null> = {
   "moderation.warning_acknowledged": "moderate",
   "moderation.rule_fired": "moderate",
   "moderation.confirm_answered": "moderate",
+  "nudge.reply_checked": "moderate",
+  "nudge.shown": "moderate",
   "moderation.removed_live": "moderate",
   "moderation.appealed": "moderate",
   "world.joined": "join",

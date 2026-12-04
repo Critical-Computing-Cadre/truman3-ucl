@@ -14,6 +14,12 @@ Truman 3 is the current release of Truman. It's for researchers who study online
 
 Truman 3 is in beta. Studies run from start to finish, and it's tested on every change, but it hasn't yet run a study with real participants.
 
+## UCL nudge pilot
+
+This study uses Short Posts and a private BERT service to test reply prompts. Start with the
+[deployment guide](deploy/ucl/README.md), the [study setup](studies/local/ucl-nudge-pilot/README.md),
+and the [team walkthrough](deploy/ucl/walkthrough.md).
+
 ## What it does
 
 - **Seven kinds of site:** a classic feed, a forum, short posts, a photo app, short video, a video platform, and a live stream. Each is built from about 60 features a study can turn on or off, for everyone or for one condition.

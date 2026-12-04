@@ -1,0 +1,19 @@
+schemaVersion: 1
+slug: ucl-nudge-walkthrough
+title: UCL nudge study development walkthrough
+site: { name: Short Post Lab }
+length: { days: 1 }
+entry: { idParam: TEST_ID, idLabel: Test ID, source: local }
+conditions:
+  assignment: { method: uniform }
+  arms: [{ key: walkthrough }]
+platform:
+  style: text
+  template: shortPosts
+  features: { autoRules: true, posting: false }
+feed: { ranker: shuffle }
+flow:
+  - { step: account }
+  - { step: feed, finishAfterMinutes: 0 }
+  - { step: page, page: pages/finish.md }
+  - { step: exit }

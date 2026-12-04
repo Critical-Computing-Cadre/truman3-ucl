@@ -5,6 +5,7 @@ coverage/
 .DS_Store
 .env
 .env.local
+.env.ucl
 .vite/
 playwright-report/
 test-results/
@@ -17,3 +18,4 @@ cdk.out/
 
 # The public site's build cache
 apps/site/.vitepress/cache/
+__pycache__/

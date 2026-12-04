@@ -45,6 +45,12 @@ export function validateStudy(study: StudyDefinition): StudyIssue[] {
 
   const { settings } = study;
   const armKeys = new Set(settings.conditions.arms.map((arm) => arm.key));
+  if (settings.replyNudges) {
+    const messageKeys = Object.keys(settings.replyNudges.messages);
+    if (messageKeys.length !== armKeys.size || messageKeys.some((key) => !armKeys.has(key))) {
+      error("Reply nudges need one message or a null baseline for each condition.");
+    }
+  }
 
   // Pre-roll ads (ADR 97).
   const prerolls = settings.platform.prerolls;
@@ -197,6 +203,7 @@ export function validateStudy(study: StudyDefinition): StudyIssue[] {
       shownIn(arm.key, study.contextNotes),
       shownIn(arm.key, study.stories),
       shownIn(arm.key, study.beats),
+      settings.replyNudges?.messages[arm.key],
     ]);
     const same = conditionLooks.get(looks);
     if (same) {
@@ -1555,7 +1562,7 @@ export function validateStudy(study: StudyDefinition): StudyIssue[] {
   const hasOverrides = settings.conditions.arms.some((arm) => arm.feed);
   if (settings.conditions.arms.length > 1 && !hasOverrides) {
     for (const arm of settings.conditions.arms) {
-      if (!targeted.has(arm.key)) {
+      if (!targeted.has(arm.key) && !settings.replyNudges) {
         warning(
           `Nothing differs for the condition "${arm.key}": no content targets it and it has no settings of its own.`,
         );

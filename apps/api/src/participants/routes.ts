@@ -162,6 +162,7 @@ interface ProfileFields {
 
 export interface ParticipantRouteDependencies {
   db: Database;
+  classifyReply?: import("../actions/reply-classifier.ts").ClassifyReply | undefined;
   /** Where browsers fetch stored media from. */
   mediaPublicUrl: string;
   /** Only used by studies that turn on storing IP addresses. */

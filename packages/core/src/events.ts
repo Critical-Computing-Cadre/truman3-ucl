@@ -30,6 +30,8 @@ export const eventPayloadSchemas = {
   /** `crosspostOf` is the post a crosspost came from. */
   "content.created": z.strictObject({
     kind: z.enum(["post", "comment", "story", "message", "chat"]),
+    draftId: z.uuid().optional(),
+    revisedFromDraftId: z.uuid().optional(),
     /** For a line in a stream's chat, how far into the stream it was sent, in seconds (ADR 113). */
     secondsIn: z.number().nonnegative().optional(),
     /** For a message, who it's to, by username. */
@@ -192,6 +194,18 @@ export const eventPayloadSchemas = {
     rule: z.string(),
     choice: z.enum(["posted", "went_back"]),
   }),
+  "nudge.reply_checked": z.strictObject({
+    draftId: z.uuid(),
+    stimulusId: z.string(),
+    text: z.string(),
+    prompted: z.boolean(),
+    label: z.enum(["sexist", "not_sexist", "skipped"]),
+    score: z.number().min(0).max(1).optional(),
+    threshold: z.number().min(0).max(1).optional(),
+    model: z.string().optional(),
+    modelVersion: z.string().optional(),
+  }),
+  "nudge.shown": z.strictObject({ draftId: z.uuid() }),
   /**
    * A researcher took down what they wrote in a shared world, from the Monitor page, as the study's
    * moderator (ADR 68). It's a removal like any other, so others see it as one.

@@ -13,7 +13,6 @@ import {
   stopNewParticipants,
   withdrawParticipant,
 } from "@truman3/study-import";
-import { simulateStudy, testStudy } from "./test-study.ts";
 
 const USAGE = `Usage:
   pnpm study validate <study folder>
@@ -265,8 +264,10 @@ const [command, ...args] = process.argv.slice(2);
 if (command === "validate" && args[0]) {
   process.exitCode = validate(args[0]);
 } else if (command === "test" && args[0]) {
+  const { testStudy } = await import("./test-study.ts");
   process.exitCode = await testStudy(args[0], printIssues);
 } else if (command === "simulate" && args[0]) {
+  const { simulateStudy } = await import("./test-study.ts");
   process.exitCode = await simulateStudy(args[0], args.slice(1), printIssues);
 } else if (command === "import" && args[0]) {
   process.exitCode = await importStudy(args[0]);

@@ -1,0 +1,90 @@
+name: truman3-ucl
+
+services:
+  migrate:
+    image: truman3-ucl-api:local
+    pull_policy: never
+    command: ["node", "packages/db/src/migrate-cli.ts"]
+    environment:
+      DATABASE_URL: ${UCL_DATABASE_OWNER_URL:?Set the UCL database owner URL}
+      DATABASE_APP_PASSWORD: ${UCL_DATABASE_APP_PASSWORD:?Set the Truman app database password}
+
+  api:
+    image: truman3-ucl-api:local
+    build:
+      context: .
+      target: api
+    restart: unless-stopped
+    # Keep model requests on loopback, as required by the Truman client.
+    network_mode: "service:classifier"
+    environment:
+      DATABASE_URL: ${UCL_DATABASE_URL:?Set the UCL database URL for truman_app}
+      PARTICIPANT_APP_URL: ${UCL_PARTICIPANT_URL:?Set the participant site URL}
+      MEDIA_PUBLIC_URL: ${UCL_MEDIA_PUBLIC_URL:?Set the browser URL for study media}
+      TRUSTED_PROXIES: ${UCL_TRUSTED_PROXIES:-2}
+      S3_REGION: ${UCL_S3_REGION:?Set the object storage region}
+      S3_BUCKET: ${UCL_S3_BUCKET:?Set the study media bucket}
+      S3_ENDPOINT: ${UCL_S3_ENDPOINT:-}
+      S3_ACCESS_KEY_ID: ${UCL_S3_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${UCL_S3_SECRET_ACCESS_KEY:-}
+      TRUMAN_SECRET_KEY: ${UCL_TRUMAN_SECRET_KEY:-}
+      REPLY_CLASSIFIER_URL: http://127.0.0.1:8000/v1/classify
+      REPLY_CLASSIFIER_KEY: ${UCL_CLASSIFIER_KEY:?Set a shared classifier key}
+      REPLY_CLASSIFIER_TIMEOUT_MS: ${UCL_CLASSIFIER_TIMEOUT_MS:-5000}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      classifier:
+        condition: service_healthy
+        restart: true
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3000/health/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  classifier:
+    build: ./model-service
+    restart: unless-stopped
+    environment:
+      MODEL_ID: ${UCL_MODEL_ID:?Set the study model ID}
+      MODEL_REVISION: ${UCL_MODEL_REVISION:?Set the exact model revision}
+      CLASSIFIER_THRESHOLD: ${UCL_MODEL_THRESHOLD:?Set the model threshold}
+      POSITIVE_LABEL_INDEX: ${UCL_MODEL_POSITIVE_LABEL:?Set the positive label index}
+      MAX_INPUT_TOKENS: ${UCL_MODEL_MAX_TOKENS:?Set the model input limit}
+      CLASSIFIER_API_KEY: ${UCL_CLASSIFIER_KEY:?Set a shared classifier key}
+    volumes:
+      - model-cache:/models/huggingface
+    networks:
+      default:
+        aliases: [truman-api]
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import json, sys, urllib.request; sys.exit(not json.load(urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2))['ready'])"
+      start_period: 3m
+      interval: 5s
+      timeout: 4s
+      retries: 18
+
+  web:
+    build:
+      context: .
+      target: web
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${UCL_WEB_PORT:-15190}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+        restart: true
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/api/health/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+volumes:
+  model-cache:
