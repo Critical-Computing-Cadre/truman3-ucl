@@ -18,7 +18,7 @@ COPY packages packages
 RUN pnpm install --frozen-lockfile --filter "@truman3/participant..." --filter "@truman3/admin..."
 RUN pnpm --filter @truman3/participant build && pnpm --filter @truman3/admin build
 
-FROM nginx:1.28-alpine@sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf759d50a171451b335cecc87d236 AS web
+FROM nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de AS web
 COPY deploy/ucl/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=web-build /app/apps/participant/dist /usr/share/nginx/html
 COPY --from=web-build /app/apps/admin/dist /usr/share/nginx/html/admin
