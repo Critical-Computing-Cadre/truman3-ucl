@@ -1,0 +1,18 @@
+# HTTPS for the test machine. Caddy gets and renews the certificate itself.
+{$UCL_TEST_HOST} {
+	# Study links carry recruitment IDs, so nothing is logged.
+	log {
+		output discard
+	}
+	# Study media, read-only. Writes go through the API.
+	@media {
+		path /truman-media/*
+		method GET HEAD
+	}
+	handle @media {
+		reverse_proxy 127.0.0.1:18333
+	}
+	handle {
+		reverse_proxy 127.0.0.1:15190
+	}
+}

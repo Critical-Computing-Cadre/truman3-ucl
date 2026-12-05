@@ -1,0 +1,50 @@
+# The test machine on Truman's staging account (made-up posts only). Adds a database and storage that
+# keep their data, with passwords from .env.ucl, to compose.ucl.yaml. At UCL, use UCL's database and
+# storage instead, as deploy/ucl/README.md says.
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: truman
+      POSTGRES_PASSWORD: ${UCL_POSTGRES_PASSWORD:?Set the database superuser password}
+      POSTGRES_DB: truman
+      UCL_OWNER_PASSWORD: ${UCL_OWNER_PASSWORD:?Set the database owner password}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      # An owner who isn't a superuser, as on a hosted database like RDS.
+      - ./deploy/ucl/test/database-owner.sh:/docker-entrypoint-initdb.d/owner.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U truman -d truman"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  storage:
+    image: chrislusf/seaweedfs:4.54
+    restart: unless-stopped
+    command: server -dir=/data -s3 -s3.port=8333
+    # Only on this machine. Caddy passes reads of study media through.
+    ports:
+      - "127.0.0.1:18333:8333"
+    volumes:
+      - storage-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8333/status"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    depends_on:
+      storage:
+        condition: service_healthy
+
+volumes:
+  postgres-data:
+  storage-data:
