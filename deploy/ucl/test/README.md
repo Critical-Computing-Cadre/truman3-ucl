@@ -5,12 +5,12 @@ Truman's staging AWS account, at https://ucl-test.truman-research.org, with made
 real participant takes part there. When the study is ready, the same stack moves to UCL's AWS account,
 as [deploy/ucl/README.md](../README.md) says, with UCL's database and storage in place of the ones here.
 
-| | |
-|---|---|
-| Machine | One EC2 `t3.large` (2 CPUs, 8 GB) in London, `eu-west-2`, Ubuntu 24.04, named `truman3-ucl-test` |
-| Reached | HTTPS on 443, from Caddy, which gets its own certificate. Port 80 only redirects. No SSH: sign in with AWS Systems Manager |
-| Runs | `compose.ucl.yaml` with `compose.test.yaml`: Truman, the classifier, Postgres and storage, each keeping its data in a Docker volume |
-| Passwords | Made on the machine by `setup.sh`, in `/opt/truman3-ucl/.env.ucl`, and nowhere else |
+|           |                                                                                                                                     |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Machine   | One EC2 `t3.large` (2 CPUs, 8 GB) in London, `eu-west-2`, Ubuntu 24.04, named `truman3-ucl-test`                                    |
+| Reached   | HTTPS on 443, from Caddy, which gets its own certificate. Port 80 only redirects. No SSH: sign in with AWS Systems Manager          |
+| Runs      | `compose.ucl.yaml` with `compose.test.yaml`: Truman, the classifier, Postgres and storage, each keeping its data in a Docker volume |
+| Passwords | Made on the machine by `setup.sh`, in `/opt/truman3-ucl/.env.ucl`, and nowhere else                                                 |
 
 ## Files
 

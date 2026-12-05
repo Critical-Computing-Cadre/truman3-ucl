@@ -20,7 +20,9 @@ platform:
   template: shortPosts
   # No view counts beside posts (Anjuli, 2026-12-04).
   features: { posting: false, followingFeed: false, reposts: false, viewCounts: false }
-feed: { ranker: shuffle, windowHours: 48 }
+# seenLast: false keeps each person's order where it is, so going back to the feed doesn't bring
+# different posts to the top while they look for posts to reply to (Truman 3's ADR 125).
+feed: { ranker: shuffle, seenLast: false, windowHours: 48 }
 replyNudges:
   # Confirm the baseline scoring policy with the study team before launch.
   classifyBaseline: true
@@ -81,4 +83,5 @@ flow:
   - { step: consent, page: pages/consent.md }
   - { step: page, page: pages/instructions.md }
   - { step: feed, minRepliedPosts: 6 }
-  - { step: exit }
+  # Wording to be confirmed with Anjuli. Without it, the thank-you page reads like the end.
+  - { step: exit, message: "One last step: a short survey. Click Continue to open it." }
