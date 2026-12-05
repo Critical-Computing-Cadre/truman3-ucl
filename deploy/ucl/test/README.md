@@ -36,3 +36,16 @@ The study with the real survey links is imported from a copy on the machine, nev
 ucl run --rm --no-deps -v /root/study:/study:ro api node apps/cli/src/main.ts import /study
 ucl exec api node apps/cli/src/main.ts launch <slug>
 ```
+
+## Adding people
+
+This machine doesn't send email, so invitations from the admin app's Your lab page never arrive. Add
+people from the command line instead. It prints a password for them, to share privately:
+
+```sh
+ucl exec api node apps/cli/src/admin.ts add ucl <email> "<name>" <owner|editor|viewer>
+ucl exec api node apps/cli/src/admin.ts reset-password <email>   # a new password, if one is lost
+```
+
+The lab is "UCL Nudge Study" (`ucl`). The demo study, `ucl-nudge-demo`, is launched; try it at
+`/join/ucl-nudge-demo?TEST_ID=<anything>`.
