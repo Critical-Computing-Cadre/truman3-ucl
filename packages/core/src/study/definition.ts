@@ -59,6 +59,11 @@ const feedSettingsSchema = z.strictObject({
   ranker: rankerSchema.default("chronological"),
   /** With the shuffle ranker: a new order each visit, instead of one order per participant. */
   reshuffleEachVisit: z.boolean().default(false),
+  /**
+   * With the shuffle ranker: whether posts someone has seen move below the ones they haven't. Leave
+   * out for yes. No keeps each person's order where it is, so a post doesn't move as they read it.
+   */
+  seenLast: z.boolean().optional(),
   /** How far back the feed reaches, in hours. Leave out for no limit. */
   windowHours: z.number().positive().optional(),
   /** How long a participant's own new post stays on top. Leave out to not pin. */
@@ -99,6 +104,7 @@ const feedSettingsSchema = z.strictObject({
 const feedOverridesSchema = z.strictObject({
   ranker: rankerSchema.optional(),
   reshuffleEachVisit: z.boolean().optional(),
+  seenLast: z.boolean().optional(),
   windowHours: feedSettingsSchema.shape.windowHours,
   pinOwnPostsMinutes: feedSettingsSchema.shape.pinOwnPostsMinutes,
   removeFlagged: z.boolean().optional(),
@@ -260,7 +266,12 @@ const flowStepSchema = z.discriminatedUnion("step", [
     /** Require published replies in this many different study threads. */
     minRepliedPosts: z.number().int().positive().optional(),
   }),
-  z.strictObject({ step: z.literal("exit"), redirect: z.url().optional() }),
+  z.strictObject({
+    step: z.literal("exit"),
+    redirect: z.url().optional(),
+    /** A line under the thanks, such as that a short survey comes next. Leave out for none. */
+    message: z.string().trim().min(1).max(500).optional(),
+  }),
 ]);
 
 const likeDistributionSchema = z.array(z.number().int().nonnegative()).min(1);
