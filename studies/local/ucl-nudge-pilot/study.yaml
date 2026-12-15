@@ -20,8 +20,18 @@ platform:
   template: shortPosts
   # No view counts beside posts (Anjuli, 2026-12-04). Nothing that's only for show, so people
   # don't spend the task clicking around: no Lists, Bookmarks, Settings, search, Chat panel or
-  # small print (Anjuli, 2026-12-11). Explore, Notifications and Profile stay.
-  features: { posting: false, followingFeed: false, reposts: false, viewCounts: false, decor: false }
+  # small print (Anjuli, 2026-12-11). Explore, Notifications and Profile stay. Replies show under
+  # each post in the feed, with a box to reply there, so people see the disagreement without opening
+  # a post (postPages off, Anjuli, 2026-12-11). Opening a post's page is then not recorded.
+  features:
+    {
+      posting: false,
+      followingFeed: false,
+      reposts: false,
+      viewCounts: false,
+      decor: false,
+      postPages: false,
+    }
 # seenLast: false keeps each person's order where it is, so going back to the feed doesn't bring
 # different posts to the top while they look for posts to reply to (Truman 3's ADR 125).
 feed: { ranker: shuffle, seenLast: false, windowHours: 48 }
