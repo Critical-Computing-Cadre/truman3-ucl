@@ -51,13 +51,13 @@ replyNudges:
     empathy: |-
       Your comment may be considered offensive or inappropriate.
 
-      This post could hurt someone else. Consider how you might feel if this post was directed at you.
+      Your comment could hurt someone else. Consider how you might feel if this comment was directed at you.
 
       Would you like to revise your message or send anyway?
     injunctive-norm: |-
       Your comment may be considered offensive or inappropriate.
 
-      Your post could be seen by others, including your friends, family or employers. Consider whether you would be happy for them to see this post.
+      Your comment could be seen by others, including your friends, family or employers. Consider whether you would be happy for them to see this comment.
 
       Would you like to revise your message or send anyway?
     platform-action: |-
@@ -75,13 +75,13 @@ replyNudges:
     engagement: |-
       Your comment may be considered offensive or inappropriate.
 
-      Whilst disagreements are normal, the nature of your response could make others less likely to engage with your post
+      Whilst disagreements are normal, the nature of your response could make others less likely to engage with your comment.
 
       Would you like to revise your message or send anyway?
     intrinsic-motivation: |-
       Your comment may be considered offensive or inappropriate.
 
-      You are part of this community. Consider whether your post helps create the kind of platform you would enjoy being on.
+      You are part of this community. Consider whether your comment helps create the kind of platform you would enjoy being on.
 
       Would you like to revise your message or send anyway?
     generic-prompt: |-
