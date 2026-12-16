@@ -18,13 +18,25 @@ conditions:
 platform:
   style: text
   template: shortPosts
-  # No view counts beside posts (Anjuli, 2026-12-04).
-  features: { posting: false, followingFeed: false, reposts: false, viewCounts: false }
+  # No view counts beside posts (Anjuli, 2026-12-04). Nothing that's only for show, so people
+  # don't spend the task clicking around: no Lists, Bookmarks, Settings, search, Chat panel or
+  # small print (Anjuli, 2026-12-11). Explore, Notifications and Profile stay. Replies show under
+  # each post in the feed, with a box to reply there, so people see the disagreement without opening
+  # a post (postPages off, Anjuli, 2026-12-11). Opening a post's page is then not recorded.
+  features:
+    {
+      posting: false,
+      followingFeed: false,
+      reposts: false,
+      viewCounts: false,
+      decor: false,
+      postPages: false,
+    }
 # seenLast: false keeps each person's order where it is, so going back to the feed doesn't bring
 # different posts to the top while they look for posts to reply to (Truman 3's ADR 125).
 feed: { ranker: shuffle, seenLast: false, windowHours: 48 }
 replyNudges:
-  # Confirm the baseline scoring policy with the study team before launch.
+  # The baseline group's replies are scored too, though it sees no prompt (Anjuli, 2026-12-11).
   classifyBaseline: true
   # Post-task surveys (Anjuli, 2026-12-04). Branch 1 is for anyone shown a prompt during the
   # task. Branch 2 is for anyone not shown one, including the no-prompt baseline group.
@@ -39,13 +51,13 @@ replyNudges:
     empathy: |-
       Your comment may be considered offensive or inappropriate.
 
-      This post could hurt someone else. Consider how you might feel if this post was directed at you.
+      Your comment could hurt someone else. Consider how you might feel if this comment was directed at you.
 
       Would you like to revise your message or send anyway?
     injunctive-norm: |-
       Your comment may be considered offensive or inappropriate.
 
-      Your post could be seen by others, including your friends, family or employers. Consider whether you would be happy for them to see this post.
+      Your comment could be seen by others, including your friends, family or employers. Consider whether you would be happy for them to see this comment.
 
       Would you like to revise your message or send anyway?
     platform-action: |-
@@ -63,13 +75,13 @@ replyNudges:
     engagement: |-
       Your comment may be considered offensive or inappropriate.
 
-      Whilst disagreements are normal, the nature of your response could make others less likely to engage with your post
+      Whilst disagreements are normal, the nature of your response could make others less likely to engage with your comment.
 
       Would you like to revise your message or send anyway?
     intrinsic-motivation: |-
       Your comment may be considered offensive or inappropriate.
 
-      You are part of this community. Consider whether your post helps create the kind of platform you would enjoy being on.
+      You are part of this community. Consider whether your comment helps create the kind of platform you would enjoy being on.
 
       Would you like to revise your message or send anyway?
     generic-prompt: |-
@@ -78,10 +90,18 @@ replyNudges:
       Would you like to revise your message or send anyway?
     baseline: null
 flow:
-  # Anyone who does not agree goes back to Prolific. Add the return link from Anjuli, e.g.
-  # declineRedirect: https://app.prolific.com/submissions/complete?cc=XXXXXXX
-  - { step: consent, page: pages/consent.md }
+  # Anyone who does not agree goes back to Prolific. This is a placeholder: the real return link
+  # (Anjuli, 2026-12-11) carries a completion code, so it isn't in this public repository. Put it
+  # in the copy of this file you import on the test or UCL machine, and don't commit it.
+  - {
+      step: consent,
+      page: pages/consent.md,
+      declineRedirect: "https://app.prolific.com/submissions/complete?cc=PLACEHOLDER",
+    }
   - { step: page, page: pages/instructions.md }
   - { step: feed, minRepliedPosts: 6 }
-  # Wording to be confirmed with Anjuli. Without it, the thank-you page reads like the end.
-  - { step: exit, message: "One last step: a short survey. Click Continue to open it." }
+  # Anjuli's wording (2026-12-11). Without a message, the thank-you page reads like the end.
+  - {
+      step: exit,
+      message: "You have now completed Section 1. We will now ask you a few questions in Section 2 - please click Continue.",
+    }
